@@ -5,6 +5,7 @@ import com.elitewear.pos.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -49,7 +50,11 @@ public class CustomerController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'CASHIER')")
-    public ResponseEntity<Customer> updateCustomer(@PathVariable Integer id, @RequestBody Customer details) {
+    public ResponseEntity<Customer> updateCustomer(@PathVariable Integer id,
+                                                   @RequestBody Customer details,
+                                                   Authentication authentication) {
+        boolean canEditBalances = authentication == null || authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_MANAGER".equals(a.getAuthority()));
         return customerRepository.findById(id)
                 .map(customer -> {
                     customer.setName(details.getName());
@@ -59,11 +64,13 @@ public class CustomerController {
                     customer.setGstNumber(details.getGstNumber());
                     customer.setBirthday(details.getBirthday());
                     customer.setAnniversary(details.getAnniversary());
-                    customer.setLoyaltyPoints(details.getLoyaltyPoints());
-                    customer.setMembershipStatus(details.getMembershipStatus());
-                    customer.setWalletBalance(details.getWalletBalance());
-                    customer.setOutstandingBalance(details.getOutstandingBalance());
                     customer.setNotes(details.getNotes());
+                    if (canEditBalances) {
+                        customer.setLoyaltyPoints(details.getLoyaltyPoints());
+                        customer.setMembershipStatus(details.getMembershipStatus());
+                        customer.setWalletBalance(details.getWalletBalance());
+                        customer.setOutstandingBalance(details.getOutstandingBalance());
+                    }
                     return ResponseEntity.ok(customerRepository.save(customer));
                 })
                 .orElse(ResponseEntity.notFound().build());

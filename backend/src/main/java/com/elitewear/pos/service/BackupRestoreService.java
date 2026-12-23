@@ -34,26 +34,27 @@ public class BackupRestoreService {
             }
 
             for (String table : tables) {
-                sql.append("-- Table: ").append(table).append("\n");
+                String safeTable = table.replace("`", "``");
+                sql.append("-- Table: ").append(safeTable).append("\n");
 
                 // Get CREATE TABLE DDL
                 try (Statement stmt = conn.createStatement();
-                     ResultSet rs = stmt.executeQuery("SHOW CREATE TABLE `" + table + "`")) {
+                     ResultSet rs = stmt.executeQuery("SHOW CREATE TABLE `" + safeTable + "`")) {
                     if (rs.next()) {
                         String createTableDdl = rs.getString(2);
-                        sql.append("DROP TABLE IF EXISTS `").append(table).append("`;\n");
+                        sql.append("DROP TABLE IF EXISTS `").append(safeTable).append("`;\n");
                         sql.append(createTableDdl).append(";\n\n");
                     }
                 }
 
                 // Get table insert data
                 try (Statement stmt = conn.createStatement();
-                     ResultSet rs = stmt.executeQuery("SELECT * FROM `" + table + "`")) {
+                     ResultSet rs = stmt.executeQuery("SELECT * FROM `" + safeTable + "`")) {
                     ResultSetMetaData rsMeta = rs.getMetaData();
                     int colCount = rsMeta.getColumnCount();
 
                     while (rs.next()) {
-                        sql.append("INSERT INTO `").append(table).append("` VALUES (");
+                        sql.append("INSERT INTO `").append(safeTable).append("` VALUES (");
                         for (int i = 1; i <= colCount; i++) {
                             Object val = rs.getObject(i);
                             if (val == null) {

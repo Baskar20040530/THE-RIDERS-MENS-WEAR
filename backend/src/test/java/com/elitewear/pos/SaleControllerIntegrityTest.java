@@ -256,4 +256,55 @@ class SaleControllerIntegrityTest {
         assertEquals("REFUNDED", sale.getPaymentStatus());
         verify(auditLogRepository).save(any(AuditLog.class));
     }
+
+    @Test
+    void createSaleRejectsNegativeMonetaryAmounts() {
+        SaleRequest req = new SaleRequest();
+        req.setSubtotal(new BigDecimal("-100.00"));
+        req.setTotalAmount(new BigDecimal("-100.00"));
+        req.setPaidAmount(new BigDecimal("-100.00"));
+        req.setPaymentMethod("CASH");
+        req.setItems(List.of());
+
+        ResponseEntity<?> response = saleController.createSale(req, null, new MockHttpServletRequest());
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        verify(saleRepository, never()).save(any());
+    }
+
+    @Test
+    void cancelSaleWithExistingReturnsReturnsConflictWithoutDoubleRestore() {
+        Product shirt = Product.builder().id(1).name("Shirt").stock(5).build();
+        Sale sale = Sale.builder().id(40).saleNumber("INV-000040").holdStatus(false)
+                .items(List.of(SaleItem.builder().product(shirt).quantity(1).build())).build();
+        when(saleRepository.findById(40)).thenReturn(Optional.of(sale));
+        when(returnRepository.findBySaleId(40)).thenReturn(List.of(Return.builder().id(1).saleId(40).build()));
+
+        ResponseEntity<?> response = saleController.cancelSale(40, null, new MockHttpServletRequest());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(5, shirt.getStock());
+        verify(saleRepository, never()).delete(any());
+    }
+
+    @Test
+    void processReturnRejectsMissingProductAndExcessQuantityAndHeldSale() {
+        Sale held = Sale.builder().id(50).saleNumber("INV-000050").holdStatus(true).build();
+        when(saleRepository.findById(50)).thenReturn(Optional.of(held));
+        Map<String, Object> heldPayload = Map.of("reason", "test", "refundAmount", "100", "items", List.of(Map.of("productId", 1, "quantity", 1, "refundAmount", 100)));
+        assertEquals(HttpStatus.BAD_REQUEST, saleController.processReturn(50, heldPayload, null, new MockHttpServletRequest()).getStatusCode());
+
+        Product shirt = Product.builder().id(1).name("Shirt").stock(5).build();
+        Sale completed = Sale.builder().id(51).saleNumber("INV-000051").holdStatus(false)
+                .items(List.of(SaleItem.builder().product(shirt).quantity(1).build())).build();
+        when(saleRepository.findById(51)).thenReturn(Optional.of(completed));
+        when(productRepository.findById(999)).thenReturn(Optional.empty());
+        Map<String, Object> missingProd = Map.of("reason", "test", "refundAmount", "100", "items", List.of(Map.of("productId", 999, "quantity", 1, "refundAmount", 100)));
+        assertEquals(HttpStatus.BAD_REQUEST, saleController.processReturn(51, missingProd, null, new MockHttpServletRequest()).getStatusCode());
+
+        when(productRepository.findById(1)).thenReturn(Optional.of(shirt));
+        Map<String, Object> overQty = Map.of("reason", "test", "refundAmount", "100", "items", List.of(Map.of("productId", 1, "quantity", 3, "refundAmount", 100)));
+        assertEquals(HttpStatus.BAD_REQUEST, saleController.processReturn(51, overQty, null, new MockHttpServletRequest()).getStatusCode());
+        verify(returnRepository, never()).save(any());
+    }
 }

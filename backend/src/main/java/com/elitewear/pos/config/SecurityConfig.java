@@ -96,11 +96,11 @@ public class SecurityConfig {
 
         if (isProd) {
             if (originPatterns.isEmpty()) {
-                originPatterns.add("https://the-riders-mens-wear.vercel.app");
+                originPatterns.add("https://the-riders-mens-wear-nu.vercel.app");
             }
         } else {
             for (String devOrigin : Arrays.asList(
-                "https://the-riders-mens-wear.vercel.app",
+                "https://the-riders-mens-wear-nu.vercel.app",
                 "http://localhost:3000",
                 "http://localhost:5173"
             )) {

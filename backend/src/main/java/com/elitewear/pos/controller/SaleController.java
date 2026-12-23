@@ -483,6 +483,12 @@ public class SaleController {
             return ResponseEntity.notFound().build();
         }
 
+        List<Return> existingReturns = returnRepository.findBySaleId(id);
+        if (existingReturns != null && !existingReturns.isEmpty()) {
+            return ResponseEntity.status(409)
+                    .body("Cannot cancel sale " + sale.getSaleNumber() + " because return records already exist for it.");
+        }
+
         int restoredItemCount = 0;
         if (!Boolean.TRUE.equals(sale.getHoldStatus())) {
             if (sale.getItems() != null) {
@@ -592,6 +598,9 @@ public class SaleController {
         if (sale == null) {
             return ResponseEntity.notFound().build();
         }
+        if (Boolean.TRUE.equals(sale.getHoldStatus())) {
+            return ResponseEntity.badRequest().body("Cannot process a return for a held sale.");
+        }
 
         try {
             Object rawItems = body.get("items");
@@ -601,8 +610,19 @@ public class SaleController {
             String reason = body.get("reason") != null ? body.get("reason").toString() : "";
             BigDecimal refundAmt = parseNonNegativeBigDecimal(body.get("refundAmount"), "refundAmount");
 
+            // Build sold-quantity map when sale line items are available
+            Map<Integer, Integer> soldQtyByProduct = new HashMap<>();
+            if (sale.getItems() != null) {
+                for (SaleItem si : sale.getItems()) {
+                    if (si.getProduct() != null && si.getProduct().getId() != null && si.getQuantity() != null) {
+                        soldQtyByProduct.merge(si.getProduct().getId(), si.getQuantity(), Integer::sum);
+                    }
+                }
+            }
+
             // Pre-validate every item before performing any DB writes
             List<Map<String, Object>> validatedItems = new ArrayList<>();
+            Map<Integer, Integer> requestedReturnQty = new HashMap<>();
             for (Object entry : rawList) {
                 if (!(entry instanceof Map<?, ?> itemMapRaw)) {
                     return ResponseEntity.badRequest().body("Invalid return item payload.");
@@ -611,6 +631,21 @@ public class SaleController {
                 Integer productId = parsePositiveInteger(itemMap.get("productId"), "productId");
                 Integer quantity = parsePositiveInteger(itemMap.get("quantity"), "quantity");
                 BigDecimal lineRefund = parseNonNegativeBigDecimal(itemMap.get("refundAmount"), "item.refundAmount");
+
+                if (productRepository.findById(productId).isEmpty()) {
+                    return ResponseEntity.badRequest().body("Product not found for return: " + productId);
+                }
+
+                int combinedQty = requestedReturnQty.merge(productId, quantity, Integer::sum);
+                if (!soldQtyByProduct.isEmpty()) {
+                    Integer soldQty = soldQtyByProduct.get(productId);
+                    if (soldQty == null) {
+                        return ResponseEntity.badRequest().body("Product ID " + productId + " is not part of sale " + sale.getSaleNumber());
+                    }
+                    if (combinedQty > soldQty) {
+                        return ResponseEntity.badRequest().body("Return quantity exceeds sold quantity for product ID " + productId + " (Sold: " + soldQty + ")");
+                    }
+                }
 
                 Map<String, Object> parsed = new HashMap<>();
                 parsed.put("productId", productId);

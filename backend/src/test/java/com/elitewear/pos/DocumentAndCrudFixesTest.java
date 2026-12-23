@@ -156,4 +156,24 @@ class DocumentAndCrudFixesTest {
 
         assertEquals("unknown", ClientIpUtil.resolveClientIp(null));
     }
+
+    @Test
+    void userPasswordIsExcludedFromJsonSerialization() throws Exception {
+        User u = User.builder().id(1).username("admin").password("$2a$10$secretHash").email("admin@example.com").status("ACTIVE").build();
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(u);
+        assertFalse(json.contains("password"));
+        assertFalse(json.contains("secretHash"));
+        assertTrue(json.contains("admin"));
+    }
+
+    @Test
+    void productQrCodeHandlesNullSellingPriceWithoutNpe() throws Exception {
+        Product p = Product.builder().id(10).name("NoPrice").sku("SKU-NP").sellingPrice(null).build();
+        when(productRepository.findById(10)).thenReturn(Optional.of(p));
+        when(exportService.generateQrCodePng(anyString(), eq(200), eq(200))).thenReturn(new byte[]{1, 2, 3});
+        ProductController pc = new ProductController(productRepository, exportService);
+        ResponseEntity<byte[]> res = pc.getProductQrCode(10);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(3, res.getBody().length);
+    }
 }

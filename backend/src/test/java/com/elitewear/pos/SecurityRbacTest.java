@@ -276,4 +276,54 @@ class SecurityRbacTest {
         assertTrue(provider.validateToken(token));
         assertEquals("admin", provider.getUsernameFromJWT(token));
     }
+
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void cashierCannotTamperWithCustomerFinancialBalances() throws Exception {
+        Customer existing = Customer.builder()
+                .id(1)
+                .name("Original")
+                .phone("9999999999")
+                .walletBalance(new BigDecimal("500.00"))
+                .loyaltyPoints(200)
+                .outstandingBalance(new BigDecimal("150.00"))
+                .membershipStatus("GOLD")
+                .build();
+        when(customerRepository.findById(1)).thenReturn(Optional.of(existing));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        String payload = """
+                {
+                  "name": "Updated Name",
+                  "phone": "9999999999",
+                  "walletBalance": 999999.00,
+                  "loyaltyPoints": 99999,
+                  "outstandingBalance": 0.00,
+                  "membershipStatus": "PLATINUM"
+                }
+                """;
+        mockMvc.perform(put("/api/customers/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Updated Name"))
+                .andExpect(jsonPath("$.walletBalance").value(500.00))
+                .andExpect(jsonPath("$.loyaltyPoints").value(200))
+                .andExpect(jsonPath("$.outstandingBalance").value(150.00))
+                .andExpect(jsonPath("$.membershipStatus").value("GOLD"));
+    }
+
+    @Test
+    void prodCorsAllowsConfiguredOriginAndRejectsArbitraryOrigins() throws Exception {
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        SecurityConfig cfg = new SecurityConfig(null, prodEnv);
+        ReflectionTestUtils.setField(cfg, "extraAllowedOrigins", "https://the-riders-mens-wear-nu.vercel.app");
+        var source = cfg.corsConfigurationSource();
+        var cors = source.getCorsConfiguration(new org.springframework.mock.web.MockHttpServletRequest("OPTIONS", "/api/auth/login"));
+        assertNotNull(cors);
+        assertEquals("https://the-riders-mens-wear-nu.vercel.app", cors.checkOrigin("https://the-riders-mens-wear-nu.vercel.app"));
+        assertNull(cors.checkOrigin("https://evil.vercel.app"));
+        assertNull(cors.checkOrigin("http://localhost:3000"));
+    }
 }

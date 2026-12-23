@@ -11,7 +11,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/expenses")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
 public class ExpenseController {
 

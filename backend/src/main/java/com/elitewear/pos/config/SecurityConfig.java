@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.core.env.Environment;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,6 +34,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final Environment environment;
 
     @Value("${app.cors.allowed-origins:}")
     private String extraAllowedOrigins;
@@ -80,12 +82,9 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        List<String> originPatterns = new ArrayList<>(Arrays.asList(
-            "https://the-riders-mens-wear.vercel.app",
-            "https://*.vercel.app",
-            "http://localhost:3000",
-            "http://localhost:5173"
-        ));
+        boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
+        List<String> originPatterns = new ArrayList<>();
+
         if (extraAllowedOrigins != null && !extraAllowedOrigins.isBlank()) {
             for (String origin : extraAllowedOrigins.split(",")) {
                 String trimmed = origin.trim();
@@ -94,6 +93,23 @@ public class SecurityConfig {
                 }
             }
         }
+
+        if (isProd) {
+            if (originPatterns.isEmpty()) {
+                originPatterns.add("https://the-riders-mens-wear.vercel.app");
+            }
+        } else {
+            for (String devOrigin : Arrays.asList(
+                "https://the-riders-mens-wear.vercel.app",
+                "http://localhost:3000",
+                "http://localhost:5173"
+            )) {
+                if (!originPatterns.contains(devOrigin)) {
+                    originPatterns.add(devOrigin);
+                }
+            }
+        }
+
         configuration.setAllowedOriginPatterns(originPatterns);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "x-auth-token"));

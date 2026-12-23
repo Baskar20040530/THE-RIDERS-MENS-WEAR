@@ -38,7 +38,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/sales")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class SaleController {
 
     private final SaleRepository saleRepository;
@@ -110,6 +109,18 @@ public class SaleController {
                                        Customer oldCustomerToCredit,
                                        BigDecimal oldWalletCredit,
                                        List<Product> resolvedProductsOut) {
+        BigDecimal subtotal = safeAmount(request.getSubtotal());
+        BigDecimal discountAmount = safeAmount(request.getDiscountAmount());
+        BigDecimal gstAmount = safeAmount(request.getGstAmount());
+        BigDecimal paid = request.getPaidAmount() != null ? request.getPaidAmount() : newTotalAmount;
+        if (subtotal.compareTo(BigDecimal.ZERO) < 0
+                || discountAmount.compareTo(BigDecimal.ZERO) < 0
+                || gstAmount.compareTo(BigDecimal.ZERO) < 0
+                || newTotalAmount.compareTo(BigDecimal.ZERO) < 0
+                || paid.compareTo(BigDecimal.ZERO) < 0) {
+            return "Sale monetary amounts must not be negative.";
+        }
+
         List<SaleRequest.ItemRequest> items = request.getItems();
         Map<Integer, Integer> requestedQtyByProduct = new HashMap<>();
 

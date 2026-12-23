@@ -16,7 +16,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/products")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class ProductController {
 
     private final ProductRepository productRepository;
@@ -166,7 +165,10 @@ public class ProductController {
         return productRepository.findById(id)
                 .map(product -> {
                     try {
-                        String text = String.format("SKU:%s | Name:%s | Price:%.2f", product.getSku(), product.getName(), product.getSellingPrice().doubleValue());
+                        String text = String.format("SKU:%s | Name:%s | Price:%.2f",
+                                product.getSku(),
+                                product.getName(),
+                                product.getSellingPrice() != null ? product.getSellingPrice().doubleValue() : 0.0);
                         byte[] qrCodePng = exportService.generateQrCodePng(text, 200, 200);
                         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(qrCodePng);
                     } catch (Exception e) {

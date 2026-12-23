@@ -14,6 +14,8 @@ export const Products: React.FC = () => {
   const [selectedProductCodes, setSelectedProductCodes] = useState<any>(null);
   const [barcodePreviewUrl, setBarcodePreviewUrl] = useState<string>('');
   const [qrPreviewUrl, setQrPreviewUrl] = useState<string>('');
+  const [codesLoading, setCodesLoading] = useState(false);
+  const [codesError, setCodesError] = useState('');
 
   // Form Fields
   const [name, setName] = useState('');
@@ -95,6 +97,8 @@ export const Products: React.FC = () => {
     if (qrPreviewUrl) URL.revokeObjectURL(qrPreviewUrl);
     setBarcodePreviewUrl('');
     setQrPreviewUrl('');
+    setCodesError('');
+    setCodesLoading(true);
     setSelectedProductCodes(p);
     setShowCodesModal(true);
 
@@ -105,14 +109,31 @@ export const Products: React.FC = () => {
         fetch(`/api/products/${p.id}/qrcode`, { headers })
       ]);
       if (bcRes.ok) {
-        setBarcodePreviewUrl(URL.createObjectURL(await bcRes.blob()));
+        const bcBlob = await bcRes.blob();
+        setBarcodePreviewUrl(URL.createObjectURL(new Blob([bcBlob], { type: 'image/png' })));
       }
       if (qrRes.ok) {
-        setQrPreviewUrl(URL.createObjectURL(await qrRes.blob()));
+        const qrBlob = await qrRes.blob();
+        setQrPreviewUrl(URL.createObjectURL(new Blob([qrBlob], { type: 'image/png' })));
+      }
+      if (!bcRes.ok && !qrRes.ok) {
+        setCodesError('Unable to generate barcode/QR preview from server.');
       }
     } catch (e) {
       console.error('Failed to load barcode/QR previews:', e);
+      setCodesError('Unable to load barcode/QR previews.');
+    } finally {
+      setCodesLoading(false);
     }
+  };
+
+  const handleCloseCodesModal = () => {
+    setShowCodesModal(false);
+    if (barcodePreviewUrl) URL.revokeObjectURL(barcodePreviewUrl);
+    if (qrPreviewUrl) URL.revokeObjectURL(qrPreviewUrl);
+    setBarcodePreviewUrl('');
+    setQrPreviewUrl('');
+    setCodesError('');
   };
 
   useEffect(() => {
@@ -441,18 +462,29 @@ export const Products: React.FC = () => {
                 <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">{selectedProductCodes.name}</h3>
                 <p className="text-xs text-slate-400">SKU: {selectedProductCodes.sku}</p>
               </div>
-              <button onClick={() => setShowCodesModal(false)} className="text-xs font-bold text-slate-400 hover:text-slate-200">Close</button>
+              <button onClick={handleCloseCodesModal} className="text-xs font-bold text-slate-400 hover:text-slate-200">Close</button>
             </div>
             
             <div className="flex flex-col items-center gap-6 py-4 bg-white rounded-2xl p-4 text-black">
+              {codesError && (
+                <p className="text-xs text-red-600 font-medium text-center">{codesError}</p>
+              )}
               {/* Barcode Section */}
               <div className="text-center space-y-2 w-full border-b border-slate-100 pb-4">
                 <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Standard Barcode (Code128)</span>
-                <img 
-                  src={barcodePreviewUrl || `https://barcode.tec-it.com/barcode.ashx?data=${selectedProductCodes.barcode || selectedProductCodes.sku}&code=Code128`} 
-                  alt="Barcode" 
-                  className="mx-auto max-h-16 object-contain"
-                />
+                <div className="h-16 flex items-center justify-center">
+                  {codesLoading ? (
+                    <RefreshCw className="w-5 h-5 text-slate-400 animate-spin" />
+                  ) : barcodePreviewUrl ? (
+                    <img
+                      src={barcodePreviewUrl}
+                      alt={`Barcode for ${selectedProductCodes.name}`}
+                      className="mx-auto max-h-16 w-auto object-contain"
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-400">Preview unavailable</span>
+                  )}
+                </div>
                 <span className="font-mono text-xs font-bold text-black block">{selectedProductCodes.barcode || selectedProductCodes.sku}</span>
                 <button
                   onClick={async () => {
@@ -481,11 +513,19 @@ export const Products: React.FC = () => {
               {/* QR Code Section */}
               <div className="text-center space-y-2 w-full">
                 <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Dynamic QR Code</span>
-                <img 
-                  src={qrPreviewUrl || `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`SKU:${selectedProductCodes.sku} | Price:${selectedProductCodes.sellingPrice}`)}`} 
-                  alt="QR Code" 
-                  className="mx-auto w-32 h-32 object-contain"
-                />
+                <div className="h-32 flex items-center justify-center">
+                  {codesLoading ? (
+                    <RefreshCw className="w-6 h-6 text-slate-400 animate-spin" />
+                  ) : qrPreviewUrl ? (
+                    <img
+                      src={qrPreviewUrl}
+                      alt={`QR Code for ${selectedProductCodes.name}`}
+                      className="mx-auto w-32 h-32 object-contain"
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-400">Preview unavailable</span>
+                  )}
+                </div>
                 <button
                   onClick={async () => {
                     try {

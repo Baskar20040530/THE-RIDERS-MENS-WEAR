@@ -94,21 +94,50 @@ export const POSBilling: React.FC = () => {
   const scanInputRef = useRef<HTMLInputElement>(null);
 
   // Calculations — includes overall bill discount on top of per-item discounts
+  // and scales inclusive GST proportionally when a bill-level discount is applied.
   const totals = (() => {
     const base = getTotals();
-    const overallVal = parseFloat(overallDiscValue) || 0;
+    const rawOverall = Math.max(0, parseFloat(overallDiscValue) || 0);
+    const overallVal = overallDiscType === 'pct' ? Math.min(100, rawOverall) : rawOverall;
     const extraDisc = overallDiscType === 'pct'
       ? base.grandTotal * (overallVal / 100)
       : Math.min(overallVal, base.grandTotal);
     const grandTotal = Math.max(0, Math.round((base.grandTotal - extraDisc) * 100) / 100);
+    const scaleFactor = base.grandTotal > 0 ? grandTotal / base.grandTotal : 0;
+    const gstTotal = Math.round(base.gstTotal * scaleFactor * 100) / 100;
     return {
       subtotal: base.subtotal,
       discountTotal: Math.round((base.discountTotal + extraDisc) * 100) / 100,
-      gstTotal: base.gstTotal,
+      gstTotal,
       grandTotal,
       extraDisc: Math.round(extraDisc * 100) / 100,
     };
   })();
+
+  const handleClearCart = () => {
+    clearCart();
+    setOverallDiscValue('');
+    setOverallDiscType('pct');
+  };
+
+  // Match selected category AND any descendant subcategories (e.g. "Shirts" -> Casual/Formal Shirts)
+  const matchesSelectedCategory = (product: any) => {
+    if (!selectedCategory) return true;
+    const matchingIds = new Set<number>([selectedCategory]);
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const cat of categories) {
+        const parentId = cat?.parentCategory?.id ?? cat?.parentId ?? cat?.parent_id;
+        if (parentId != null && matchingIds.has(parentId) && !matchingIds.has(cat.id)) {
+          matchingIds.add(cat.id);
+          expanded = true;
+        }
+      }
+    }
+    const productCatId = product?.category?.id ?? product?.categoryId;
+    return productCatId != null && matchingIds.has(productCatId);
+  };
 
   // Load Categories & Brands
   const loadFilters = async () => {
@@ -343,7 +372,7 @@ export const POSBilling: React.FC = () => {
 
       const completedSale = await res.json();
       setInvoiceDetails(completedSale);
-      clearCart();
+      handleClearCart();
       setShowPayment(false);
     } catch (err: any) {
       // Local check offline fallback invoice printing
@@ -366,7 +395,7 @@ export const POSBilling: React.FC = () => {
         }))
       };
       setInvoiceDetails(mockSale);
-      clearCart();
+      handleClearCart();
       setShowPayment(false);
     } finally {
       setIsSubmitting(false);
@@ -477,7 +506,7 @@ export const POSBilling: React.FC = () => {
             <div className="flex justify-center py-12"><RefreshCw className="w-8 h-8 text-primary animate-spin" /></div>
           ) : (
             <>
-              {products.filter(p => !selectedCategory || (p.category && p.category.id === selectedCategory) || p.categoryId === selectedCategory).length === 0 ? (
+              {products.filter(matchesSelectedCategory).length === 0 ? (
                 <div className="text-center py-16 space-y-4 glass-card p-8">
                   <p className="text-slate-500 dark:text-slate-400 font-medium text-sm">
                     {searchQuery ? `No catalog product found for "${searchQuery}"` : 'No products available in this category'}
@@ -496,7 +525,7 @@ export const POSBilling: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   {products
-                    .filter(p => !selectedCategory || (p.category && p.category.id === selectedCategory) || p.categoryId === selectedCategory)
+                    .filter(matchesSelectedCategory)
                     .map((product) => (
                       <motion.div
                         key={product.id}
@@ -836,8 +865,8 @@ export const POSBilling: React.FC = () => {
           </button>
           <button 
             type="button" 
-            onClick={clearCart}
-            disabled={items.length === 0}
+            onClick={handleClearCart}
+            disabled={items.length === 0 && !overallDiscValue}
             className="py-2.5 bg-danger/10 hover:bg-danger/20 text-danger rounded-xl font-bold text-xs flex items-center justify-center gap-1 transition-colors disabled:opacity-50"
           >
             <Trash2 className="w-3.5 h-3.5" /> Clear Cart

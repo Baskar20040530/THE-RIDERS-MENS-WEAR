@@ -103,6 +103,15 @@ export const Dashboard: React.FC = () => {
 
   const PIE_COLORS = ['#2563EB', '#6366F1', '#EC4899', '#F59E0B'];
 
+  const todaySalesVal = Number(stats.todaySales ?? 0);
+  const trendList = Array.isArray(stats.salesTrend) ? stats.salesTrend : [];
+  const yesterdayEntry = trendList.length >= 2 ? trendList[trendList.length - 2] : null;
+  const yesterdaySalesVal = Number(yesterdayEntry?.sales ?? 0);
+  const hasTrendBaseline = yesterdaySalesVal > 0;
+  const salesTrendPct = hasTrendBaseline
+    ? ((todaySalesVal - yesterdaySalesVal) / yesterdaySalesVal) * 100
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Top Welcome Action */}
@@ -133,9 +142,18 @@ export const Dashboard: React.FC = () => {
           <div className="space-y-2">
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Today's Sales</p>
             <h3 className="text-3xl font-bold font-sans">₹{stats.todaySales?.toLocaleString()}</h3>
-            <span className="text-xs text-success font-medium flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" /> +12.4% vs yesterday
-            </span>
+            {hasTrendBaseline && salesTrendPct !== null ? (
+              <span className={`text-xs font-medium flex items-center gap-1 ${salesTrendPct >= 0 ? 'text-success' : 'text-danger'}`}>
+                <TrendingUp className={`w-3.5 h-3.5 ${salesTrendPct < 0 ? 'rotate-180' : ''}`} />
+                {salesTrendPct >= 0 ? '+' : ''}{salesTrendPct.toFixed(1)}% vs yesterday
+              </span>
+            ) : todaySalesVal > 0 ? (
+              <span className="text-xs text-success font-medium flex items-center gap-1">
+                <TrendingUp className="w-3.5 h-3.5" /> Active sales today
+              </span>
+            ) : (
+              <span className="text-xs text-slate-500 dark:text-slate-400">No sales recorded today</span>
+            )}
           </div>
           <div className="w-12 h-12 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
             <DollarSign className="w-6 h-6" />

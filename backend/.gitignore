@@ -1,0 +1,24 @@
+# Maven build directory
+target/
+
+# IDE / Editor files
+.idea/
+.vscode/
+*.eclipse
+.classpath
+.project
+.settings/
+*.iws
+*.iml
+*.ipr
+
+# Maven Wrapper & Timings
+.mvn/timing.properties
+
+# Logs
+*.log
+logs/
+
+# Database / OS files
+.DS_Store
+Thumbs.db

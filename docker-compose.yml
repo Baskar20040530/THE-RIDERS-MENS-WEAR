@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  # 1. MySQL 8 database service container
+  db:
+    image: mysql:8.0
+    container_name: elitewear_db
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: elitewear_pos
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pvalue=root"]
+      timeout: 5s
+      retries: 5
+      interval: 10s
+
+  # 2. Spring Boot 3 Backend Service container
+  backend:
+    build: ./backend
+    container_name: elitewear_backend
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://db:3306/elitewear_pos?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 3. React 19 / Nginx Frontend container
+  frontend:
+    build: ./frontend
+    container_name: elitewear_frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:

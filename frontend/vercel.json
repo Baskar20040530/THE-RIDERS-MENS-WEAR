@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://the-riders-mens-wear-1.onrender.com/api/:path*"
+      "destination": "https://backend-production-89b52c09.up.railway.app/api/:path*"
     },
     {
       "source": "/(.*)",
